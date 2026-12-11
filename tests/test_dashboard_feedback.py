@@ -86,3 +86,21 @@ class DashboardFeedbackTests(unittest.TestCase):
         self.assertIn("Retained rules not loaded yet.", TEMPLATE)
         self.assertNotIn('Hindsight Cloud: <span class="text-emerald-400">Live</span>', TEMPLATE)
         self.assertIn("namespace.textContent", TEMPLATE)
+
+    def test_feedback_submission_deduplicates_pending_requests_and_preserves_new_drafts(self):
+        start = TEMPLATE.index("async function submitFeedback()")
+        end = TEMPLATE.index("// Clear Memory Bank", start)
+        block = TEMPLATE[start:end]
+        self.assertLess(block.index("if (button.disabled) return;"), block.index("await fetch("))
+        self.assertLess(block.index("button.disabled = true;"), block.index("await fetch("))
+        self.assertIn("const submittedDraft = input.value;", block)
+        self.assertIn("if (input.value === submittedDraft) input.value = '';", block)
+        self.assertIn("finally {\n                button.disabled = false;", block)
+
+    def test_feedback_submission_requires_http_success_before_announcing_retention(self):
+        start = TEMPLATE.index("async function submitFeedback()")
+        end = TEMPLATE.index("// Clear Memory Bank", start)
+        block = TEMPLATE[start:end]
+        self.assertIn('id="feedbackStatus" role="status"', TEMPLATE)
+        self.assertLess(block.index("if (!res.ok || data?.status !== 'success')"), block.index("status.textContent = 'Feedback saved.'"))
+        self.assertLess(block.index("if (!res.ok || data?.status !== 'success')"), block.index("fetchMemories();"))
