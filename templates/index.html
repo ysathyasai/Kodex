@@ -483,6 +483,15 @@ index e83cb11..4f8101a 100644
             }
         }
 
+        function showReviewError(output, label, message, fallback) {
+            const notice = document.createElement('div');
+            notice.className = 'p-4 bg-rose-950/40 border border-rose-800 text-rose-300 rounded-lg text-xs font-mono whitespace-pre-wrap break-words';
+            notice.setAttribute('role', 'alert');
+            const detail = typeof message === 'string' && message.trim() ? message : fallback;
+            notice.textContent = label + ': ' + detail;
+            output.replaceChildren(notice);
+        }
+
         // Trigger Code Review
         async function triggerReview() {
             const diff = document.getElementById('diffInput').value.trim();
@@ -537,11 +546,11 @@ index e83cb11..4f8101a 100644
                     // Refresh memory viewer in case reflect updated
                     fetchMemories();
                 } else {
-                    output.innerHTML = `<div class="p-4 bg-rose-950/40 border border-rose-800 text-rose-300 rounded-lg text-xs font-mono">Error: ${json.message || 'Review generation failed'}</div>`;
+                    showReviewError(output, 'Error', json.message, 'Review generation failed');
                 }
 
             } catch (err) {
-                output.innerHTML = `<div class="p-4 bg-rose-950/40 border border-rose-800 text-rose-300 rounded-lg text-xs font-mono">Network Error: ${err.message}</div>`;
+                showReviewError(output, 'Network Error', err?.message, 'Could not reach Kodex');
             } finally {
                 btn.disabled = false;
                 btnIcon.innerText = "⚡";
