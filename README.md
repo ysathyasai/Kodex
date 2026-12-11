@@ -526,7 +526,7 @@ python -m unittest discover -s tests -v
 
 The [offline workflow](.github/workflows/offline-parser.yml) runs the same command. It covers diff parsing, text and path handling, and draft verdict and diagram fallbacks. It does not verify a live integration.
 
-The legacy `test_agent.py` suite is separate. Those tests import configured clients and may clear the `repo-standards` memory bank. Run them only in a disposable environment with isolated integration services, never against a shared or production account. The current offline checks do not run that suite.
+The legacy `test_agent.py` suite is separate and skips by default before importing configured clients. Run it only with disposable integration services, never a shared or production account. To opt in, set `KODEX_RUN_DISPOSABLE_INTEGRATION_TESTS=1` for that test process. Each test uses a fresh temporary memory bank and clears only that bank at teardown. The offline workflow does not run the live tests.
 
 ---
 
