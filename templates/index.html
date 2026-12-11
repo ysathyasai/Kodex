@@ -222,6 +222,8 @@
                     </div>
                 </div>
 
+                <p id="memoryStatus" role="status" class="text-xs text-slate-400 mb-3 empty:mb-0"></p>
+
                 <!-- Sub-Panel: Reflected Architectural Style -->
                 <div class="mb-4">
                     <div class="flex items-center justify-between mb-1.5">
@@ -229,7 +231,7 @@
                         <span class="text-[10px] text-slate-500">Continuous AI Summary</span>
                     </div>
                     <div id="reflectedStyleBox" class="bg-slate-950 border border-indigo-900/40 rounded-lg p-3 text-xs text-slate-300 leading-relaxed font-mono min-h-[60px]">
-                        Loading synthesized norms from Hindsight Cloud...
+                        No summary loaded yet.
                     </div>
                 </div>
 
@@ -237,19 +239,18 @@
                 <div class="flex-1 flex flex-col">
                     <div class="flex items-center justify-between mb-2">
                         <span class="text-xs font-semibold text-emerald-400 uppercase tracking-wider font-mono">Retained Rules (recall)</span>
-                        <span id="rulesCountBadge" class="text-[10px] bg-slate-800 text-slate-300 px-2 py-0.5 rounded-full font-mono">0 rules</span>
+                        <span id="rulesCountBadge" class="text-[10px] bg-slate-800 text-slate-300 px-2 py-0.5 rounded-full font-mono">—</span>
                     </div>
 
                     <div id="memoriesList" class="flex-1 overflow-y-auto space-y-2.5 max-h-[480px]">
                         <!-- Populated by JS -->
-                        <div class="text-xs text-slate-500 text-center py-6 font-mono">Loading memory bank...</div>
+                        <div class="text-xs text-slate-500 text-center py-6 font-mono">Retained rules not loaded yet.</div>
                     </div>
                 </div>
 
                 <!-- Info footer -->
                 <div class="mt-4 pt-3 border-t border-slate-800/80 text-[11px] text-slate-500 flex items-center justify-between font-mono">
-                    <span>Hindsight Cloud: <span class="text-emerald-400">Live</span></span>
-                    <span>Namespace: repo-standards</span>
+                    <span id="memoryBankLabel">Namespace: not loaded</span>
                 </div>
             </div>
 
@@ -483,19 +484,24 @@ index e83cb11..4f8101a 100644
         }
 
         let memoryRequestId = 0;
+        let hasLoadedMemories = false;
 
         // Fetch Memories and Reflected Architecture from /api/memories
         async function fetchMemories() {
             const requestId = ++memoryRequestId;
+            const status = document.getElementById('memoryStatus');
+            status.textContent = 'Refreshing retained rules…';
             try {
                 const res = await fetch('/api/memories');
+                if (!res.ok) throw new Error('Memory request failed (HTTP ' + res.status + ').');
                 const data = await res.json();
                 // Startup and user actions can overlap; only the newest refresh may update the UI.
                 if (requestId !== memoryRequestId) return;
-                
+                if (!Array.isArray(data?.memories)) throw new Error('Unexpected memory response.');
+
                 // 1. Reflected style
                 const refBox = document.getElementById('reflectedStyleBox');
-                if (data.reflected_style) {
+                if (typeof data.reflected_style === "string" && data.reflected_style.trim()) {
                     refBox.innerText = data.reflected_style;
                 } else {
                     refBox.innerText = "No conventions reflected yet.";
@@ -505,9 +511,18 @@ index e83cb11..4f8101a 100644
                 const list = document.getElementById('memoriesList');
                 const countBadge = document.getElementById('rulesCountBadge');
                 renderRetainedRules(list, countBadge, data.memories);
+                const namespace = document.getElementById('memoryBankLabel');
+                namespace.textContent = typeof data.bank_id === 'string' && data.bank_id.trim()
+                    ? 'Namespace: ' + data.bank_id
+                    : 'Namespace: not reported';
+                hasLoadedMemories = true;
+                status.textContent = '';
 
             } catch (err) {
                 if (requestId !== memoryRequestId) return;
+                status.textContent = hasLoadedMemories
+                    ? 'Could not refresh retained rules. Showing the last successful result.'
+                    : 'Could not load retained rules. Try Refresh.';
                 console.error("Failed to load memories:", err);
             }
         }

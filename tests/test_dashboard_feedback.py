@@ -70,3 +70,19 @@ class DashboardFeedbackTests(unittest.TestCase):
         self.assertLess(block.index("await res.json()"), guard)
         self.assertLess(guard, block.index("refBox.innerText ="))
         self.assertLess(guard, block.index("renderRetainedRules("))
+
+    def test_failed_memory_refresh_does_not_replace_the_last_successful_snapshot(self):
+        start = TEMPLATE.index("async function fetchMemories()")
+        end = TEMPLATE.index("function showReviewError", start)
+        block = TEMPLATE[start:end]
+        self.assertLess(block.index("if (!res.ok)"), block.index("renderRetainedRules("))
+        self.assertLess(block.index("Array.isArray(data?.memories)"), block.index("renderRetainedRules("))
+        self.assertIn("Showing the last successful result.", block)
+        self.assertIn("Could not load retained rules.", block)
+        self.assertIn("if (requestId !== memoryRequestId) return;", block[block.index("} catch (err)") :])
+
+    def test_memory_panel_announces_status_without_claiming_live_connectivity(self):
+        self.assertIn('id="memoryStatus" role="status"', TEMPLATE)
+        self.assertIn("Retained rules not loaded yet.", TEMPLATE)
+        self.assertNotIn('Hindsight Cloud: <span class="text-emerald-400">Live</span>', TEMPLATE)
+        self.assertIn("namespace.textContent", TEMPLATE)
