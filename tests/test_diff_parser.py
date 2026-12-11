@@ -56,3 +56,35 @@ deleted file mode 100644
         change = result.files[0]
         self.assertEqual((change.old_path, change.new_path), ("original.txt", "changed.txt"))
         self.assertEqual((change.additions, change.deletions), (1, 1))
+
+    def test_quoted_git_paths_decode_utf8_and_escaped_quotes(self):
+        for spelling in (r'caf\303\251 \"notes\".txt', r'café \"notes\".txt'):
+            with self.subTest(spelling=spelling):
+                name = f'contrib {spelling}'
+                diff = (
+                    f'diff --git "a/{name}" "b/{name}"\n'
+                    f'--- "a/{name}"\t\n'
+                    f'+++ "b/{name}"\t\n'
+                    '@@ -1 +1 @@\n-old\n+new\n'
+                )
+                [change] = GitDiffParser.parse(diff).files
+                self.assertEqual(change.old_path, 'contrib café "notes".txt')
+                self.assertEqual(change.new_path, change.old_path)
+                self.assertEqual((change.additions, change.deletions), (1, 1))
+
+    def test_header_only_binary_diff_keeps_spaces_in_identical_paths(self):
+        diff = (
+            'diff --git a/asset b/template blob.bin b/asset b/template blob.bin\n'
+            'index e7be1ea..f9e371f 100644\n'
+            'Binary files a/asset b/template blob.bin and b/asset b/template blob.bin differ\n'
+        )
+        [change] = GitDiffParser.parse(diff).files
+        self.assertEqual(change.old_path, 'asset b/template blob.bin')
+        self.assertEqual(change.new_path, change.old_path)
+        self.assertEqual(change.hunks, [])
+
+    def test_hunk_file_paths_preserve_spaces_and_strip_timestamp_delimiter(self):
+        diff = ('--- a/old name.txt \t2000-01-01\n+++ b/new name.txt \t2000-01-02\n'
+                '@@ -1 +1 @@\n-old\n+new\n')
+        [change] = GitDiffParser.parse(diff).files
+        self.assertEqual((change.old_path, change.new_path), ('old name.txt ', 'new name.txt '))
