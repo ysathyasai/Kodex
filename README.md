@@ -15,7 +15,7 @@
 [![Flask](https://img.shields.io/badge/Backend-Flask_3.0-000000?style=for-the-badge&logo=flask&logoColor=white)](https://flask.palletsprojects.com/)
 [![Tailwind CSS](https://img.shields.io/badge/UI-Tailwind_CSS_Dark_Mode-38B2AC?style=for-the-badge&logo=tailwind-css&logoColor=white)](https://tailwindcss.com/)
 [![Docker](https://img.shields.io/badge/Container-Docker_Compose-2496ED?style=for-the-badge&logo=docker&logoColor=white)](#-docker-compose-deployment)
-[![Tests Passing](https://img.shields.io/badge/pytest-5%2F5_Passing-10B981?style=for-the-badge&logo=pytest&logoColor=white)](#-automated-testing--verification)
+[![Offline tests](https://github.com/ysathyasai/Kodex/actions/workflows/offline-parser.yml/badge.svg)](.github/workflows/offline-parser.yml)
 [![License](https://img.shields.io/badge/License-MIT-blue.svg?style=for-the-badge)](LICENSE)
 
 <br/>
@@ -49,7 +49,7 @@ Standard automated linters and stateless Large Language Model (LLM) code review 
 Built for **HackwithHyderabad 3.0**, Kodex leverages **Vectorize Hindsight Cloud** as a biomimetic cognitive memory layer paired with **Groq's ultra-low latency `openai/gpt-oss-120b`** inference engine. Kodex parses pull requests into **Semantic Dependency Cohorts**, recalls historical team coding rules, synthesizes long-term architectural philosophy, and continuously learns from developer replies in real time.
 
 > [!IMPORTANT]
-> **Key Innovation:** Kodex never repeats a rejected suggestion. Every developer interaction updates the codebase's collective intelligence across all future pull requests.
+> **Feedback memory:** Kodex stores feedback as conventions and retrieves relevant entries for future draft reviews. The model can still repeat a suggestion; retrieval does not enforce a policy or block a merge.
 
 ---
 
@@ -63,7 +63,7 @@ Most AI hackathon submissions are **shallow prompt wrappers** around raw LLMs wi
 | **Diff Understanding** | Dumps raw git diffs alphabetically into a basic prompt. | Implements **Semantic Cohort Graphing** (`diff_parser.py`). Sorts files into build dependencies (`Schema ➔ Logic ➔ API ➔ Tests ➔ Config`) to prevent LLM attention dilution. |
 | **System Reliability** | Unhandled rate limits, crashes on broken markdown, and race conditions. | Engineered with **Tenacity exponential retry backoff**, in-flight memory consistency, and **Mermaid.js sequence diagram sanitization**. |
 | **User Experience (Demoability)** | Basic terminal script or raw markdown dump. | A 3-panel **dark-mode Tailwind CSS dashboard** with live Mermaid.js rendering, instant rule injectors, and live memory inspection cards. |
-| **Production Packaging** | Barebones code with missing dependencies and no container setup. | **1-click Docker Compose**, 5/5 passing pytest suite against live cloud APIs, and a comprehensive CLI automated timeline demo runner. |
+| **Packaging & checks** | Application-only prototype. | Docker Compose, a credential-free offline suite, and separate optional integration checks. |
 
 ---
 
@@ -92,7 +92,7 @@ Judges evaluate dozens of submissions. You can verify Kodex's entire learning lo
      • Click the preset button: [PR #102 (Notification)] ➔ Hit "Generate Review"
      • Observe the Magic: Kodex executes `client.recall()` and `client.reflect()`,
        validates the developer's use of `dict.get()`, awards a ✅ APPROVED verdict,
-       and PERMANENTLY SUPPRESSES the rejected try/except advice!
+       and gives the model context about the rejected advice.
 ```
 
 ---
@@ -170,7 +170,7 @@ sequenceDiagram
     Dev->>App: Submits PR #102 (Notification Service using dict.get())
     App->>HS: client.recall() ➔ Fetches newly retained convention!
     App->>Groq: Reviews PR #102 against recalled convention
-    Groq-->>Dev: ✅ APPROVED (Validates dict.get() & permanently suppresses rejected advice!)
+    Groq-->>Dev: Draft review uses the retrieved dict.get() convention as context
 ```
 
 ### The Three Core Hindsight Operations
@@ -206,9 +206,9 @@ memory_client.retain(
 
 ---
 
-### 🔬 Live Cloud API Telemetry (100% Real, Zero Mocks)
+### 🔬 Hackathon demo: cloud API transcript
 
-Kodex connects directly to the live production endpoint at `https://api.hindsight.vectorize.io`. Below is actual telemetry returned during our live verification probe:
+This is a historical transcript from the hackathon demo, not a current integration check or expected response. The offline tests do not contact this endpoint.
 
 ```text
 [LIVE RETENTION RECEIPT]
@@ -407,7 +407,9 @@ jobs:
 
 ---
 
-## ⚡ Performance & Latency Benchmarks
+## ⚡ Historical Demo Timing
+
+The figures below were included in the hackathon demo notes. They do not establish a reproducible benchmark or a measured reduction in review turnaround; the hardware, workload, and measurement procedure were not recorded here.
 
 | Metric | Groq LPU (`openai/gpt-oss-120b`) | Traditional Cloud GPU (A100/H100) |
 | :--- | :---: | :---: |
@@ -438,7 +440,7 @@ jobs:
 
 ## 🚀 Quickstart Guide
 
-You can run Kodex locally via Python or inside a fully isolated Docker container. All necessary credentials for **Groq** and **Vectorize Hindsight Cloud** are pre-configured in `.env`.
+Run Kodex with Python or Docker. Credentials are not included. For a local demo or an isolated integration environment, create a local `.env` from [.env.example](.env.example) if it does not already exist; configure only the services you need. Do not commit the resulting file.
 
 ### Prerequisites
 - Python 3.10+ (or Docker & Docker Compose)
@@ -498,7 +500,7 @@ Open your browser at **`http://localhost:5000`**.
 
 ### Option C: Automated CLI Timeline Demo
 
-To experience the full multi-PR timeline with automated assertions in your terminal:
+The CLI demo clears the configured demonstration memory bank. Use a disposable environment with isolated services, never a shared or production bank. To run the timeline:
 
 ```bash
 python demo_runner.py
@@ -509,27 +511,22 @@ The script will:
 2. Submit PR #101, sorting 4 files into Semantic Cohorts and generating a baseline review.
 3. Simulate a Tech Lead review comment correcting the AI suggestion.
 4. Commit the new convention to Hindsight Cloud via `retain()`.
-5. Submit PR #102, verifying that `recall()` and `reflect()` validate the new convention and suppress the old advice.
+5. Submit PR #102 and inspect how the retrieved convention is reflected in the draft. A demo response is not evidence of permanent suppression.
 6. Run 6 automated assertion checks and output a verification report.
 
 ---
 
 ## 🧪 Automated Testing & Verification
 
-Kodex includes a comprehensive test suite executed against live cloud endpoints.
+Run this first from the repository root. It uses the standard library and needs no `.env`, API keys, webhooks, or services.
 
 ```bash
-pytest test_agent.py -v
+python -m unittest discover -s tests -v
 ```
 
-### Test Suite Coverage:
-| Test Case | Description | Status |
-| :--- | :--- | :---: |
-| `test_git_diff_parser` | Verifies chunking, line additions/deletions, and LLM formatting | `PASSED` |
-| `test_memory_retain_and_recall` | Validates Hindsight `retain`, `recall`, and `reflect` consistency | `PASSED` |
-| `test_semantic_cohorts_ordering` | Enforces Schema ➔ Business Logic ➔ Tests dependency sequencing | `PASSED` |
-| `test_webhook_pr_endpoint` | End-to-end PR review webhook execution with Groq LPU | `PASSED` |
-| `test_webhook_comment_endpoint` | Simulates developer review feedback and confirms memory retention | `PASSED` |
+The [offline workflow](.github/workflows/offline-parser.yml) runs the same command. It covers diff parsing, text and path handling, and draft verdict and diagram fallbacks. It does not verify a live integration.
+
+The legacy `test_agent.py` suite is separate. Those tests import configured clients and may clear the `repo-standards` memory bank. Run them only in a disposable environment with isolated integration services, never against a shared or production account. The current offline checks do not run that suite.
 
 ---
 
@@ -654,7 +651,7 @@ Kodex is engineered with multi-tier resilience:
 | **Use of Hindsight Memory** | **25%** | Memory is the central engine, not an afterthought. Leverages `recall` for tactical syntax, `reflect` for strategic architectural synthesis, and `retain` for real-time continuous learning. |
 | **Technical Implementation** | **20%** | Production-ready stack: live Groq `openai/gpt-oss-120b` with Tenacity exponential retry backoff, robust diff parser, read-your-own-writes consistency, and Docker containerization. |
 | **User Experience** | **15%** | Delivers an enterprise-grade code review experience: Executive Summaries, live Mermaid.js sequence diagrams, Mergeability Verdicts, and a responsive dark-mode Tailwind dashboard. |
-| **Real-world Impact** | **10%** | Directly eliminates repetitive PR debates, reduces review turnaround time by 60%, and turns developer feedback into permanent organizational capital. |
+| **Real-world Impact** | **10%** | Makes prior feedback available in later draft reviews so a human can assess whether the recommendation fits. Review turnaround has not been measured here. |
 
 ---
 
@@ -668,7 +665,8 @@ kodex/
 ├── memory_client.py            # Vectorize Hindsight Cloud Client (recall, reflect, retain)
 ├── review_engine.py            # Enterprise Review Engine (Groq + Tenacity + Mermaid)
 ├── demo_runner.py              # Automated 3-step timeline demonstration script
-├── test_agent.py               # Comprehensive pytest test suite (5 passing tests)
+├── tests/                     # Credential-free parser and draft-formatting tests
+├── test_agent.py               # Optional integration tests; isolated services only
 ├── templates/
 │   └── index.html              # Interactive dark-mode Tailwind CSS Dashboard (3-panel UI)
 ├── sample_diffs/
@@ -683,7 +681,6 @@ kodex/
 ├── docker-compose.yml          # Multi-container orchestration specification
 ├── requirements.txt            # Python dependencies
 ├── .env.example                # Example environment variable template
-├── .env                        # Active pre-configured credentials
 ├── .gitignore                  # Git ignore rules for Python, IDEs, and artifacts
 └── LICENSE                     # Official MIT License
 ```
