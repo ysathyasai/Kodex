@@ -198,3 +198,45 @@ class DiffNewlineTests(unittest.TestCase):
             path.write_bytes(b"--- a/file.txt\n+++ b/file.txt\n@@ -1 +1 @@\n-old\rline\r\n+new\r\n")
             change = parse_diff_file(path).files[0]
         self.assertEqual([line.content for line in change.hunks[0].lines], ["old\rline\r", "new\r"])
+
+
+class UnifiedFileBoundariesTests(unittest.TestCase):
+    def test_plain_unified_patch_keeps_each_file_and_its_own_counts(self):
+        diff = (
+            "--- first-before.txt\t2000-01-01\n+++ first-after.txt\t2000-01-02\n"
+            "@@ -1 +1 @@\n-old first\n+new first\n"
+            "--- second-before.txt\t2000-01-01\n+++ second-after.txt\t2000-01-02\n"
+            "@@ -6,0 +7 @@\n+added second\n"
+        )
+        parsed = GitDiffParser.parse(diff)
+        self.assertEqual(
+            [(f.old_path, f.new_path, f.additions, f.deletions) for f in parsed.files],
+            [("first-before.txt", "first-after.txt", 1, 1),
+             ("second-before.txt", "second-after.txt", 1, 0)],
+        )
+        self.assertEqual((parsed.total_additions, parsed.total_deletions), (2, 1))
+        self.assertEqual(parsed.files[1].hunks[0].lines[0].new_line_num, 7)
+
+    def test_mixed_git_and_plain_headers_keep_changes_and_status_separate(self):
+        diff = (
+            "diff --git a/existing.txt b/existing.txt\n--- a/existing.txt\n+++ b/existing.txt\n"
+            "@@ -1 +1 @@\n--- old literal\n+++ new literal\n"
+            "--- /dev/null\n+++ b/new.txt\n@@ -0,0 +1 @@\n+added\n"
+            "diff --git a/third.txt b/third.txt\n--- a/third.txt\n+++ b/third.txt\n"
+            "@@ -4 +4 @@\n-before\n+after\n"
+        )
+        parsed = GitDiffParser.parse(diff)
+        self.assertEqual([(f.display_path, f.status) for f in parsed.files],
+                         [("existing.txt", "modified"), ("new.txt", "added"), ("third.txt", "modified")])
+        self.assertEqual([l.content for l in parsed.files[0].hunks[0].lines],
+                         ["-- old literal", "++ new literal"])
+        self.assertEqual((parsed.total_additions, parsed.total_deletions), (3, 2))
+
+    def test_later_hunks_in_one_file_do_not_start_another_file(self):
+        [change] = GitDiffParser.parse(
+            "--- old.txt\n+++ new.txt\n"
+            "@@ -1 +1 @@\n-old first\n+new first\n"
+            "@@ -12 +12 @@\n-old last\n+new last\n"
+        ).files
+        self.assertEqual((change.old_path, change.new_path, len(change.hunks)), ("old.txt", "new.txt", 2))
+        self.assertEqual((change.additions, change.deletions), (2, 2))
