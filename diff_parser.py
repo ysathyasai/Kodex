@@ -415,6 +415,18 @@ class GitDiffParser:
                 and new_line_cursor < current_hunk.new_start + current_hunk.new_count
             )
             if line.startswith("--- ") and not has_old_hunk_line:
+                if current_file is not None and current_hunk is not None:
+                    # A plain unified patch needs no diff --git separator.
+                    # The paired path markers start a new file only after
+                    # both sides of the previous hunk have been consumed.
+                    has_new_path_header = i + 1 < len(lines) and lines[i + 1].startswith("+++ ")
+                    if has_new_hunk_line or not has_new_path_header:
+                        i += 1
+                        continue
+                    current_file.hunks.append(current_hunk)
+                    parsed.files.append(current_file)
+                    current_file = None
+                    current_hunk = None
                 if current_file is None:
                     current_file = FileDiff(old_path=None, new_path=None, status="modified")
                 path_part = cls._decode_git_path(line[4:].split("\t", 1)[0])
