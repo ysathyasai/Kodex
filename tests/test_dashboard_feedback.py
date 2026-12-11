@@ -40,3 +40,23 @@ class DashboardFeedbackTests(unittest.TestCase):
         self.assertIn("typeof reviewData?.review_markdown !== 'string'", block)
         self.assertIn("Unexpected review response from Kodex", block)
         self.assertIn("Could not display the review", block)
+
+    def test_retained_rules_are_inserted_as_literal_text_nodes(self):
+        start = TEMPLATE.index("function renderRetainedRules(")
+        end = TEMPLATE.index("// Fetch Memories", start)
+        helper = TEMPLATE[start:end]
+        self.assertIn("document.createDocumentFragment()", helper)
+        self.assertIn("text.textContent", helper)
+        self.assertIn("context.textContent", helper)
+        self.assertIn("list.replaceChildren(cards)", helper)
+        self.assertNotIn("innerHTML", helper)
+
+    def test_retained_rules_count_only_named_entries_and_preserve_empty_state(self):
+        start = TEMPLATE.index("function renderRetainedRules(")
+        end = TEMPLATE.index("function showReviewError", start)
+        block = TEMPLATE[start:end]
+        self.assertIn("Array.isArray(rawMemories)", block)
+        self.assertIn("typeof m?.text === 'string' && m.text.trim()", block)
+        self.assertIn("countBadge.textContent", block)
+        self.assertIn("No rules retained yet.", block)
+        self.assertIn("renderRetainedRules(list, countBadge, data.memories);", block)
