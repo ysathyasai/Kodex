@@ -131,3 +131,42 @@ deleted file mode 100644
         self.assertEqual((change.additions, change.deletions), (1, 1))
         old, new = change.hunks[0].lines
         self.assertEqual((old.old_line_num, new.new_line_num), (7, 7))
+
+
+class DiffFormatBudgetTests(unittest.TestCase):
+    def setUp(self):
+        self.parsed = GitDiffParser.parse(
+            "--- a/notes.txt\n+++ b/notes.txt\n@@ -1 +1 @@\n-old\n+" + "café " * 100 + "\n"
+        )
+
+    def test_truncation_notice_is_included_in_the_character_budget(self):
+        excerpt = GitDiffParser.format_for_llm(self.parsed, max_chars=140)
+        self.assertLessEqual(len(excerpt), 140)
+        self.assertIn("Diff truncated", excerpt)
+        self.assertTrue(excerpt.startswith("### Diff Summary: "))
+
+    def test_zero_and_tiny_budgets_stay_bounded(self):
+        self.assertEqual(GitDiffParser.format_for_llm(self.parsed, max_chars=0), "")
+        self.assertEqual(GitDiffParser.format_for_llm(self.parsed, max_chars=1), "…")
+        with self.assertRaises(ValueError):
+            GitDiffParser.format_for_llm(self.parsed, max_chars=-1)
+
+    def test_exact_fit_preserves_the_untruncated_format(self):
+        full = GitDiffParser.format_for_llm(self.parsed)
+        self.assertIn("notes.txt (MODIFIED | +1 -1)", full)
+        self.assertIn("café", full)
+        self.assertNotIn("Diff truncated", full)
+        self.assertEqual(GitDiffParser.format_for_llm(self.parsed, max_chars=len(full)), full)
+
+    def test_formatting_stops_after_the_first_line_that_exceeds_budget(self):
+        from unittest.mock import patch
+
+        def lines():
+            yield "summary"
+            yield "a" * 200
+            self.fail("formatting consumed another line after exceeding the budget")
+
+        with patch.object(GitDiffParser, "_iter_review_lines", staticmethod(lambda _: lines()), create=True):
+            excerpt = GitDiffParser.format_for_llm(self.parsed, max_chars=80)
+        self.assertLessEqual(len(excerpt), 80)
+        self.assertIn("Diff truncated", excerpt)
