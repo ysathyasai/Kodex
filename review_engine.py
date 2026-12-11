@@ -24,6 +24,7 @@ from tenacity import retry, stop_after_attempt, wait_exponential
 from config import config
 from diff_parser import GitDiffParser, ParsedDiff
 from memory_client import memory_client
+from review_verdict import ensure_review_verdict
 
 logger = logging.getLogger("kodex.review")
 logging.basicConfig(level=logging.INFO)
@@ -344,18 +345,7 @@ sequenceDiagram
             else:
                 result = f"## 📋 Walkthrough & Architecture Overview\n{fallback_diagram}\n\n" + result
 
-        # 2. Verify Mergeability Verdict exists
-        if "Mergeability Verdict" not in result and "Verdict" not in result:
-            verdict_block = """
-### ⚖️ Mergeability Verdict
-**Verdict**: `✅ APPROVED WITH COMMENTS`
-- 🛑 **Blockers (0)**: None identified.
-- ⚠️ **Warnings (0)**: Conforms to architecture guidelines.
-- 💡 **Optional / Style (1)**: Review minor suggestions below.
-"""
-            result += f"\n{verdict_block}"
-
-        return result
+        return ensure_review_verdict(result)
 
     def _generate_simulated_enterprise_review(
         self,
