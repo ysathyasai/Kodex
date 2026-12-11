@@ -340,8 +340,18 @@ class GitDiffParser:
                 i += 1
                 continue
 
-            # Explicit file path markers
-            if line.startswith("--- "):
+            # A text line beginning with "-- " or "++ " gains a third
+            # marker in a hunk. Only parse it as a path outside that side
+            # of the hunk's declared line range.
+            has_old_hunk_line = (
+                current_hunk is not None
+                and old_line_cursor < current_hunk.old_start + current_hunk.old_count
+            )
+            has_new_hunk_line = (
+                current_hunk is not None
+                and new_line_cursor < current_hunk.new_start + current_hunk.new_count
+            )
+            if line.startswith("--- ") and not has_old_hunk_line:
                 if current_file is None:
                     current_file = FileDiff(old_path=None, new_path=None, status="modified")
                 path_part = line[4:].strip()
@@ -355,7 +365,7 @@ class GitDiffParser:
                 i += 1
                 continue
 
-            if line.startswith("+++ "):
+            if line.startswith("+++ ") and not has_new_hunk_line:
                 if current_file is None:
                     current_file = FileDiff(old_path=None, new_path=None, status="modified")
                 path_part = line[4:].strip()
