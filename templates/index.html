@@ -510,6 +510,7 @@ index e83cb11..4f8101a 100644
             const meta = document.getElementById('reviewMeta');
 
             btn.disabled = true;
+            meta.classList.add('hidden');
             btnIcon.innerText = "⏳";
             btnText.innerText = "Analyzing Diff & Recalling Memory...";
             output.innerHTML = `
@@ -523,34 +524,45 @@ index e83cb11..4f8101a 100644
             const startTime = performance.now();
 
             try {
-                const res = await fetch('/webhook/pr', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ diff, pr_id: prId, title })
-                });
-
-                const json = await res.json();
-                const elapsed = ((performance.now() - startTime) / 1000).toFixed(2);
-
-                if (json.status === 'success' && json.data) {
-                    const reviewData = json.data;
-                    renderReviewMarkdown(reviewData.review_markdown);
-
-                    // Update meta badges
-                    meta.classList.remove('hidden');
-                    document.getElementById('reviewTimeBadge').innerText = `⏱ ${elapsed}s (${reviewData.model_used})`;
-                    const cohortsCount = Object.keys(reviewData.cohorts || {}).length;
-                    document.getElementById('reviewCohortsBadge').innerText = `📦 ${cohortsCount} Cohorts`;
-
-                    showToast("Review Completed", `${prId} reviewed in ${elapsed}s with Hindsight context.`);
-                    // Refresh memory viewer in case reflect updated
-                    fetchMemories();
-                } else {
-                    showReviewError(output, 'Error', json.message, 'Review generation failed');
+                let res;
+                try {
+                    res = await fetch('/webhook/pr', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ diff, pr_id: prId, title })
+                    });
+                } catch (err) {
+                    showReviewError(output, 'Network Error', err?.message, 'Could not reach Kodex');
+                    return;
                 }
 
-            } catch (err) {
-                showReviewError(output, 'Network Error', err?.message, 'Could not reach Kodex');
+                const json = await res.json().catch(() => null);
+                if (!res.ok) {
+                    showReviewError(output, 'Error', json?.message, 'Review request failed (HTTP ' + res.status + ').');
+                    return;
+                }
+
+                const reviewData = json?.data;
+                if (json?.status !== 'success' || typeof reviewData?.review_markdown !== 'string' || !reviewData.review_markdown.trim()) {
+                    showReviewError(output, 'Error', json?.message, 'Unexpected review response from Kodex.');
+                    return;
+                }
+
+                const elapsed = ((performance.now() - startTime) / 1000).toFixed(2);
+                renderReviewMarkdown(reviewData.review_markdown);
+
+                // Update meta badges
+                meta.classList.remove('hidden');
+                document.getElementById('reviewTimeBadge').innerText = `⏱ ${elapsed}s (${reviewData.model_used})`;
+                const cohortsCount = Object.keys(reviewData.cohorts || {}).length;
+                document.getElementById('reviewCohortsBadge').innerText = `📦 ${cohortsCount} Cohorts`;
+
+                showToast("Review Completed", `${prId} reviewed in ${elapsed}s with Hindsight context.`);
+                // Refresh memory viewer in case reflect updated
+                fetchMemories();
+
+            } catch {
+                showReviewError(output, 'Error', null, 'Could not display the review.');
             } finally {
                 btn.disabled = false;
                 btnIcon.innerText = "⚡";
