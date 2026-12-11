@@ -14,7 +14,7 @@ Re-orders diff files from naive alphabetical order into dependency sequence:
 import re
 import os
 from dataclasses import dataclass, field, asdict
-from typing import List, Dict, Optional, Any, Tuple
+from typing import List, Dict, Optional, Any, Tuple, Iterator
 
 
 class SemanticCohort:
@@ -516,43 +516,65 @@ class GitDiffParser:
 
         Args:
             parsed: ParsedDiff instance containing file hunks.
-            max_chars: Upper character limit to prevent token overflows.
+            max_chars: Hard character limit, including the truncation notice.
 
         Returns:
             str: Markdown-formatted diff view with line coordinates.
         """
-        output_chunks = []
-        output_chunks.append(f"### Diff Summary: {parsed.summary}")
-        output_chunks.append("Files grouped by Dependency Cohorts (Review Sequence):")
-        output_chunks.append("")
+        if max_chars < 0:
+            raise ValueError("max_chars must be non-negative")
+        if max_chars == 0:
+            return ""
+
+        chunks = []
+        size = 0
+        for line in cls._iter_review_lines(parsed):
+            separator = "\n" if chunks else ""
+            remaining = max_chars - size
+            if len(separator) + len(line) > remaining:
+                notice = "[Diff truncated for review context]"
+                if max_chars < len(notice):
+                    return "…"
+                tail = "\n\n" + notice
+                limit = max_chars - len(tail)
+                if limit <= 0:
+                    return notice
+                if remaining > 0:
+                    chunks.append(separator + line[:remaining - len(separator)])
+                return "".join(chunks)[:limit].rstrip() + tail
+
+            chunks.append(separator + line)
+            size += len(separator) + len(line)
+        return "".join(chunks)
+
+    @staticmethod
+    def _iter_review_lines(parsed: ParsedDiff) -> Iterator[str]:
+        yield f"### Diff Summary: {parsed.summary}"
+        yield "Files grouped by Dependency Cohorts (Review Sequence):"
+        yield ""
 
         cohort_groups = parsed.get_cohort_breakdown()
         for cohort_label, files in cohort_groups.items():
-            output_chunks.append(f"==================================================")
-            output_chunks.append(f"## COHORT: {cohort_label} ({len(files)} file{'s' if len(files) != 1 else ''})")
-            output_chunks.append(f"==================================================")
-            output_chunks.append("")
+            yield f"=================================================="
+            yield f"## COHORT: {cohort_label} ({len(files)} file{'s' if len(files) != 1 else ''})"
+            yield f"=================================================="
+            yield ""
 
             for f in files:
                 file_header = f"File: {f.display_path} ({f.status.upper()} | +{f.additions} -{f.deletions})"
-                output_chunks.append(file_header)
-                output_chunks.append("-" * len(file_header))
+                yield file_header
+                yield "-" * len(file_header)
 
                 for hunk in f.hunks:
-                    output_chunks.append(f"--- Hunk @@ -{hunk.old_start},{hunk.old_count} +{hunk.new_start},{hunk.new_count} @@ {hunk.header}")
+                    yield f"--- Hunk @@ -{hunk.old_start},{hunk.old_count} +{hunk.new_start},{hunk.new_count} @@ {hunk.header}"
                     for line in hunk.lines:
                         if line.line_type == "+":
-                            output_chunks.append(f"  + L{line.new_line_num:4d} | {line.content}")
+                            yield f"  + L{line.new_line_num:4d} | {line.content}"
                         elif line.line_type == "-":
-                            output_chunks.append(f"  - L{line.old_line_num:4d} | {line.content}")
+                            yield f"  - L{line.old_line_num:4d} | {line.content}"
                         else:
-                            output_chunks.append(f"    L{line.new_line_num:4d} | {line.content}")
-                    output_chunks.append("")
-
-        result = "\n".join(output_chunks)
-        if len(result) > max_chars:
-            result = result[:max_chars] + f"\n\n[Diff truncated to {max_chars} characters for review context]"
-        return result
+                            yield f"    L{line.new_line_num:4d} | {line.content}"
+                    yield ""
 
 
 def parse_diff_file(file_path: str) -> ParsedDiff:
