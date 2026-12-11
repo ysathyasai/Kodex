@@ -285,6 +285,48 @@ class GitDiffParser:
 
     HUNK_HEADER_REGEX = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@(.*)$")
 
+    _QUOTED_PATH = r'"(?:[^"\\]|\\.)*"'
+    _PATH_ESCAPE = re.compile(rb'\\([0-7]{3}|[abfnrtv"\\])')
+    _CONTROL_ESCAPES = dict(zip(b'abfnrtv"\\', b'\a\b\f\n\r\t\v"\\'))
+
+    @classmethod
+    def _decode_git_path(cls, path: str) -> str:
+        if not re.fullmatch(cls._QUOTED_PATH, path):
+            return path
+
+        def unescape(match: re.Match) -> bytes:
+            token = match.group(1)
+            if len(token) == 3:
+                value = int(token, 8)
+                return bytes([value]) if value < 256 else match.group(0)
+            return bytes([cls._CONTROL_ESCAPES[token[0]]])
+
+        return cls._PATH_ESCAPE.sub(unescape, path[1:-1].encode('utf-8')).decode(
+            'utf-8', errors='replace'
+        )
+
+    @classmethod
+    def _header_paths(cls, header: str) -> Tuple[Optional[str], Optional[str]]:
+        first_quoted = re.fullmatch(fr'({cls._QUOTED_PATH}) (.+)', header)
+        if first_quoted:
+            old, new = first_quoted.groups()
+        else:
+            second_quoted = re.fullmatch(fr'(.+?) ({cls._QUOTED_PATH})', header)
+            if second_quoted:
+                old, new = second_quoted.groups()
+            else:
+                midpoint = len(header) // 2
+                old, new = header[:midpoint], header[midpoint + 1:]
+                # Git leaves spaces unquoted. For unchanged names, the
+                # halfway divider is unambiguous even when a path has " b/".
+                if not (header[midpoint:midpoint + 1] == ' ' and old.startswith('a/')
+                        and new.startswith('b/') and old[2:] == new[2:]):
+                    old, separator, new = header.partition(' b/')
+                    new = 'b/' + new if separator else ''
+
+        old, new = cls._decode_git_path(old), cls._decode_git_path(new)
+        return old[2:] if old.startswith('a/') else None, new[2:] if new.startswith('b/') else None
+
     @classmethod
     def parse(cls, diff_content: str) -> ParsedDiff:
         """
@@ -316,9 +358,7 @@ class GitDiffParser:
                         current_hunk = None
                     parsed.files.append(current_file)
 
-                parts = line.split(" ")
-                old_p = parts[2][2:] if len(parts) > 2 and parts[2].startswith("a/") else None
-                new_p = parts[3][2:] if len(parts) > 3 and parts[3].startswith("b/") else None
+                old_p, new_p = cls._header_paths(line[len("diff --git "):])
 
                 current_file = FileDiff(
                     old_path=old_p,
@@ -354,7 +394,7 @@ class GitDiffParser:
             if line.startswith("--- ") and not has_old_hunk_line:
                 if current_file is None:
                     current_file = FileDiff(old_path=None, new_path=None, status="modified")
-                path_part = line[4:].strip()
+                path_part = cls._decode_git_path(line[4:].split("\t", 1)[0])
                 if path_part == "/dev/null":
                     current_file.status = "added"
                     current_file.old_path = None
@@ -368,7 +408,7 @@ class GitDiffParser:
             if line.startswith("+++ ") and not has_new_hunk_line:
                 if current_file is None:
                     current_file = FileDiff(old_path=None, new_path=None, status="modified")
-                path_part = line[4:].strip()
+                path_part = cls._decode_git_path(line[4:].split("\t", 1)[0])
                 if path_part == "/dev/null":
                     current_file.status = "deleted"
                     current_file.new_path = None
