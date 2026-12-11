@@ -54,21 +54,26 @@ class SemanticCohort:
         p = path.lower().replace("\\", "/")
         filename = os.path.basename(p)
 
-        # 1. Database Schema & Migrations: Foundation of data persistence
-        db_indicators = [
-            "migration", "alembic", "prisma", "schema", "db/", "sql/",
-            "entities/", "entity/", "table", "ddl"
-        ]
-        if any(ind in p for ind in db_indicators) or p.endswith(".sql") or p.endswith(".prisma"):
-            return cls.DATABASE_SCHEMA
-
-        # 4. Tests & Quality Gates: Check before business logic to catch test_service.py
+        # Test and fixture paths take precedence over implementation hints.
         test_indicators = [
             "test/", "tests/", "spec/", "fixtures/", "mock/", "mocks/",
             "e2e/", "test_", "_test.", ".spec.", ".test."
         ]
         if any(ind in p for ind in test_indicators):
             return cls.TESTS_FIXTURES
+
+        # Database hints must describe a directory, extension, or whole name
+        # token; substrings such as "table" inside "stable" are not signals.
+        db_dirs = {"migration", "migrations", "alembic", "prisma", "schema", "schemas",
+                   "db", "database", "sql", "entity", "entities", "ddl"}
+        name_words = set(re.findall(r"[a-z0-9]+", filename))
+        migration_words = {"migration", "migrations", "alembic", "prisma", "ddl"}
+        explicit_schema = bool(name_words & {"db", "database"}) and bool(
+            name_words & {"schema", "schemas", "table", "tables"}
+        )
+        if (db_dirs.intersection(p.split("/")[:-1]) or p.endswith((".sql", ".prisma"))
+                or migration_words.intersection(name_words) or explicit_schema):
+            return cls.DATABASE_SCHEMA
 
         # 5. Configuration & Infrastructure: Build configs and environment manifests
         infra_indicators = [
