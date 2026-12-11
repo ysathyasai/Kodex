@@ -20,6 +20,23 @@ class DashboardFeedbackTests(unittest.TestCase):
         start = TEMPLATE.index("async function triggerReview()")
         end = TEMPLATE.index("// Render Markdown", start)
         block = TEMPLATE[start:end]
-        self.assertRegex(block, r"showReviewError\(output, 'Error', json\.message, 'Review generation failed'\)")
+        self.assertIn("showReviewError(output, 'Error', json?.message, 'Review request failed (HTTP ", block)
         self.assertRegex(block, r"showReviewError\(output, 'Network Error', err\?\.message, 'Could not reach Kodex'\)")
         self.assertIsNone(re.search(r"innerHTML\s*=\s*[^\n]*(?:json\.message|err\.message)", block))
+
+    def test_review_http_failures_cannot_render_a_success_draft(self):
+        start = TEMPLATE.index("async function triggerReview()")
+        end = TEMPLATE.index("// Render Markdown", start)
+        block = TEMPLATE[start:end]
+        self.assertLess(block.index("if (!res.ok)"), block.index("renderReviewMarkdown("))
+        self.assertIn("Review request failed (HTTP", block)
+        self.assertIn("meta.classList.add('hidden')", block)
+
+    def test_review_json_and_transport_failures_have_distinct_messages(self):
+        start = TEMPLATE.index("async function triggerReview()")
+        end = TEMPLATE.index("// Render Markdown", start)
+        block = TEMPLATE[start:end]
+        self.assertIn("await res.json().catch(() => null)", block)
+        self.assertIn("typeof reviewData?.review_markdown !== 'string'", block)
+        self.assertIn("Unexpected review response from Kodex", block)
+        self.assertIn("Could not display the review", block)
