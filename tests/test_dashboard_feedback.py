@@ -104,3 +104,22 @@ class DashboardFeedbackTests(unittest.TestCase):
         self.assertIn('id="feedbackStatus" role="status"', TEMPLATE)
         self.assertLess(block.index("if (!res.ok || data?.status !== 'success')"), block.index("status.textContent = 'Feedback saved.'"))
         self.assertLess(block.index("if (!res.ok || data?.status !== 'success')"), block.index("fetchMemories();"))
+
+    def test_memory_reset_requires_confirmation_and_blocks_duplicate_requests(self):
+        start = TEMPLATE.index("async function clearMemoryBank()")
+        end = TEMPLATE.index("// Initial load", start)
+        block = TEMPLATE[start:end]
+        self.assertLess(block.index("if (button.disabled) return;"), block.index("if (!confirm("))
+        self.assertLess(block.index("if (!confirm("), block.index("button.disabled = true;"))
+        self.assertLess(block.index("button.disabled = true;"), block.index("method: 'DELETE'"))
+        self.assertIn("finally {\n                button.disabled = false;", block)
+
+    def test_memory_reset_reports_acknowledgment_only_after_a_successful_response(self):
+        start = TEMPLATE.index("async function clearMemoryBank()")
+        end = TEMPLATE.index("// Initial load", start)
+        block = TEMPLATE[start:end]
+        self.assertIn('id="memoryResetStatus" role="status"', TEMPLATE)
+        self.assertLess(block.index("if (!res.ok || data?.status !== 'success')"), block.index("Reset acknowledged."))
+        self.assertLess(block.index("if (!res.ok || data?.status !== 'success')"), block.index("await fetchMemories()"))
+        self.assertIn("Could not confirm the reset.", block)
+        self.assertNotIn("repo-standards", block)

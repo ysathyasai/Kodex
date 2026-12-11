@@ -217,13 +217,15 @@
                         <button onclick="fetchMemories()" title="Refresh Memory Bank" class="p-1 hover:bg-slate-800 text-slate-400 hover:text-slate-200 rounded transition text-xs">
                             🔄
                         </button>
-                        <button onclick="clearMemoryBank()" title="Clear Bank (Reset Demo)" class="p-1 hover:bg-slate-800 text-rose-400 hover:text-rose-300 rounded transition text-xs">
+                        <button id="resetMemoryBtn" type="button" aria-describedby="memoryResetStatus" onclick="clearMemoryBank()" title="Clear Bank (Reset Demo)" class="p-1 hover:bg-slate-800 text-rose-400 hover:text-rose-300 rounded transition text-xs">
                             🗑️
                         </button>
                     </div>
                 </div>
 
                 <p id="memoryStatus" role="status" class="text-xs text-slate-400 mb-3 empty:mb-0"></p>
+
+                <p id="memoryResetStatus" role="status" class="text-xs text-slate-400 mb-3 empty:mb-0"></p>
 
                 <!-- Sub-Panel: Reflected Architectural Style -->
                 <div class="mb-4">
@@ -682,16 +684,29 @@ index e83cb11..4f8101a 100644
 
         // Clear Memory Bank
         async function clearMemoryBank() {
-            if (!confirm("Are you sure you want to reset the Hindsight memory bank? This will clear all retained rules.")) {
+            const button = document.getElementById('resetMemoryBtn');
+            const status = document.getElementById('memoryResetStatus');
+            if (button.disabled) return;
+            if (!confirm("Clear all retained rules in the configured memory bank? This cannot be undone.")) {
                 return;
             }
+
+            button.disabled = true;
+            status.textContent = 'Requesting memory reset…';
             try {
                 const res = await fetch('/api/memories', { method: 'DELETE' });
-                const data = await res.json();
-                showToast("Memory Reset", "Bank 'repo-standards' has been reset on Hindsight Cloud.");
-                fetchMemories();
-            } catch (err) {
-                alert("Failed to reset memory: " + err.message);
+                const data = await res.json().catch(() => null);
+                if (!res.ok || data?.status !== 'success') {
+                    status.textContent = 'Could not confirm the reset. Refresh the memory view before trying again.';
+                    return;
+                }
+                status.textContent = 'Reset acknowledged. Checking retained rules…';
+                await fetchMemories();
+                status.textContent = 'Reset acknowledged.';
+            } catch {
+                status.textContent = 'Could not confirm the reset. Refresh the memory view before trying again.';
+            } finally {
+                button.disabled = false;
             }
         }
 
