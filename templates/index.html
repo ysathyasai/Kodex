@@ -190,12 +190,13 @@
                     <div class="flex items-center space-x-2">
                         <input id="commentInput" type="text" placeholder="e.g. Developer: We prefer dict.get() over try/except for dictionaries here." 
                                class="flex-1 bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-200 font-mono focus:outline-none focus:border-indigo-500">
-                        <button onclick="submitFeedback()" 
+                        <button id="submitFeedbackBtn" type="button" aria-describedby="feedbackStatus" onclick="submitFeedback()"
                                 class="bg-emerald-600 hover:bg-emerald-500 text-white font-medium text-xs px-4 py-2 rounded-lg transition shadow flex items-center space-x-1.5">
                             <span>🧠</span>
                             <span>Retain in Memory</span>
                         </button>
                     </div>
+                    <p id="feedbackStatus" role="status" class="mt-1 text-xs text-slate-400 empty:mt-0"></p>
                 </div>
 
             </div>
@@ -643,34 +644,39 @@ index e83cb11..4f8101a 100644
         // Submit Developer Feedback to /webhook/comment
         async function submitFeedback() {
             const input = document.getElementById('commentInput');
-            const comment = input.value.trim();
+            const button = document.getElementById('submitFeedbackBtn');
+            const status = document.getElementById('feedbackStatus');
+            if (button.disabled) return;
 
+            const submittedDraft = input.value;
+            const comment = submittedDraft.trim();
             if (!comment) {
-                alert("Please enter a feedback correction (e.g. 'We prefer dict.get() over try/except').");
+                status.textContent = 'Enter a feedback correction first.';
+                input.focus();
                 return;
             }
 
+            button.disabled = true;
+            status.textContent = 'Saving feedback…';
             try {
                 const res = await fetch('/webhook/comment', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        comment: comment,
-                        context: "developer PR correction"
-                    })
+                    body: JSON.stringify({ comment, context: 'developer PR correction' })
                 });
-
-                const data = await res.json();
-                if (data.status === 'success') {
-                    showToast("Feedback Retained in Hindsight!", `Rule: "${data.retained_rule}" committed to repo-standards bank.`);
-                    input.value = '';
-                    // Instant memory refresh
-                    fetchMemories();
-                } else {
-                    alert("Error retaining feedback: " + (data.message || 'Unknown error'));
+                const data = await res.json().catch(() => null);
+                if (!res.ok || data?.status !== 'success') {
+                    const detail = typeof data?.message === 'string' ? data.message.trim() : '';
+                    status.textContent = detail || 'Could not save feedback. Your draft is still here.';
+                    return;
                 }
-            } catch (err) {
-                alert("Network error: " + err.message);
+                if (input.value === submittedDraft) input.value = '';
+                status.textContent = 'Feedback saved.';
+                fetchMemories();
+            } catch {
+                status.textContent = 'Could not reach Kodex. Your draft is still here.';
+            } finally {
+                button.disabled = false;
             }
         }
 
