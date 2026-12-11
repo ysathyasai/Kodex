@@ -88,3 +88,46 @@ deleted file mode 100644
                 '@@ -1 +1 @@\n-old\n+new\n')
         [change] = GitDiffParser.parse(diff).files
         self.assertEqual((change.old_path, change.new_path), ('old name.txt ', 'new name.txt '))
+
+    def test_pure_rename_uses_extended_paths_and_preserves_zero_line_counts(self):
+        diff = (
+            'diff --git a/asset b/old notes.txt b/archive renamed notes.txt\n'
+            'similarity index 100%\n'
+            'rename from asset b/old notes.txt\n'
+            'rename to archive renamed notes.txt\n'
+        )
+        parsed = GitDiffParser.parse(diff)
+        [change] = parsed.files
+        self.assertEqual((change.old_path, change.new_path, change.status),
+                         ('asset b/old notes.txt', 'archive renamed notes.txt', 'renamed'))
+        self.assertEqual((parsed.total_additions, parsed.total_deletions, change.hunks), (0, 0, []))
+        self.assertEqual(parsed.to_dict()["files"][0]["status"], "renamed")
+
+    def test_copy_accepts_quoted_metadata_and_keeps_source_path(self):
+        encoded = r'caf\303\251'
+        diff = (
+            f'diff --git "a/{encoded}.txt" "b/{encoded} copy.txt"\n'
+            'similarity index 100%\n'
+            f'copy from "{encoded}.txt"\n'
+            f'copy to "{encoded} copy.txt"\n'
+        )
+        parsed = GitDiffParser.parse(diff)
+        [change] = parsed.files
+        self.assertEqual((change.old_path, change.new_path, change.status),
+                         ('café.txt', 'café copy.txt', 'copied'))
+        self.assertEqual((parsed.total_additions, parsed.total_deletions), (0, 0))
+
+    def test_rename_with_changes_keeps_status_and_line_numbers(self):
+        diff = (
+            'diff --git a/old.txt b/new.txt\n'
+            'similarity index 80%\n'
+            'rename from old.txt\n'
+            'rename to new.txt\n'
+            '--- a/old.txt\n+++ b/new.txt\n'
+            '@@ -7 +7 @@\n-copy from is ordinary text here\n+rename to is ordinary text here\n'
+        )
+        [change] = GitDiffParser.parse(diff).files
+        self.assertEqual((change.old_path, change.new_path, change.status), ('old.txt', 'new.txt', 'renamed'))
+        self.assertEqual((change.additions, change.deletions), (1, 1))
+        old, new = change.hunks[0].lines
+        self.assertEqual((old.old_line_num, new.new_line_num), (7, 7))
