@@ -1,4 +1,5 @@
 import ast
+import re
 from pathlib import Path
 from typing import List
 import unittest
@@ -18,7 +19,7 @@ def sanitize_draft(text):
     method, = [node for node in engine.body
                if isinstance(node, ast.FunctionDef) and node.name == "_sanitize_and_validate_review"]
     namespace = {"ParsedDiff": ParsedDiff, "List": List, "logger": Mock(),
-                 "ensure_review_verdict": ensure_review_verdict}
+                 "ensure_review_verdict": ensure_review_verdict, "re": re}
     exec(compile(ast.Module(body=[method], type_ignores=[]), str(source), "exec"), namespace)
     return namespace[method.name](None, text, ParsedDiff(), [], "Fixture", "fixture-1")
 
@@ -52,3 +53,31 @@ class ReviewVerdictTests(unittest.TestCase):
         reviewed = ensure_review_verdict(text)
         self.assertIn("\n~~~\n\n###", reviewed)
         self.assertEqual(ensure_review_verdict(reviewed), reviewed)
+
+
+class ReviewDiagramTests(unittest.TestCase):
+    def test_missing_architecture_diagram_reports_absence_instead_of_guessing(self):
+        source = "## 📋 Walkthrough & Architecture Overview\nNotes from the review."
+        result = sanitize_draft(source)
+        self.assertIn("No sequence diagram was supplied", result)
+        self.assertIn("Notes from the review.", result)
+        self.assertNotIn("Gateway / Controller", result)
+        self.assertNotIn("Storage / Downstream", result)
+
+    def test_complete_model_sequence_diagram_is_preserved(self):
+        fence = chr(96) * 3
+        source = f"{fence}mermaid\nsequenceDiagram\n    Alice->>Bob: Hello\n{fence}"
+        result = sanitize_draft(source)
+        self.assertIn(source, result)
+        self.assertNotIn("No sequence diagram was supplied", result)
+
+    def test_incomplete_or_quoted_example_does_not_count_as_sequence_diagram(self):
+        fence = chr(96) * 3
+        for source in (
+            f"{fence}mermaid\nsequenceDiagram\n",
+            f"{fence}text\nsequenceDiagram\n{fence}",
+            f"{fence}~{fence}\nmermaid sequenceDiagram in plain text",
+        ):
+            with self.subTest(source=source):
+                result = sanitize_draft(source)
+                self.assertTrue(result.startswith("No sequence diagram was supplied"))

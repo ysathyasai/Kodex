@@ -301,8 +301,8 @@ Files Changed: {parsed_diff.summary}
         pr_id: str
     ) -> str:
         """
-        Sanitizes the review markdown, ensuring valid Mermaid sequence diagrams
-        and Mergeability Verdict sections exist to prevent frontend rendering errors.
+        Formats review markdown and flags missing diagrams and verdicts without
+        inventing application components or approval.
 
         Args:
             markdown_text: Raw LLM markdown output.
@@ -314,36 +314,34 @@ Files Changed: {parsed_diff.summary}
         Returns:
             str: Validated, well-formed markdown string.
         """
+        fence = ""
+        language = ""
+        first_content = None
+        supplied_diagram = False
+        for line in markdown_text.splitlines():
+            marker = re.match(r"^ {0,3}(\x60{3,}|~{3,})(.*)$", line)
+            if marker:
+                token, rest = marker.groups()
+                if not fence:
+                    fence, language = token, rest.strip().lower()
+                    first_content = None
+                elif token[0] == fence[0] and len(token) >= len(fence) and not rest.strip():
+                    if language == "mermaid" and first_content == "sequenceDiagram":
+                        supplied_diagram = True
+                        break
+                    fence = ""
+                continue
+            if fence and first_content is None and line.strip() and not line.lstrip().startswith("%%"):
+                first_content = line.strip()
+
         result = markdown_text
-
-        # 1. Verify Mermaid.js sequence diagram exists
-        if "```mermaid" not in result or "sequenceDiagram" not in result:
-            logger.warning("Mermaid sequence diagram missing from LLM response. Injecting synthesized diagram.")
-            target_service = parsed_diff.files[0].display_path.split("/")[-1].replace(".py", "") if parsed_diff.files else "CoreService"
-            fallback_diagram = f"""
-
-### 🔄 System Data Flow (Sequence Diagram)
-```mermaid
-sequenceDiagram
-    autonumber
-    actor Client as API Consumer
-    participant API as Gateway / Controller
-    participant Svc as {target_service}
-    participant Backend as Storage / Downstream
-
-    Client->>API: Request Operation
-    API->>Svc: Invoke Business Logic
-    Svc->>Backend: Process Data Flow
-    Backend-->>Svc: Success Response
-    Svc-->>API: Result Payload
-    API-->>Client: 200 OK
-```
-"""
-            if "## 📋 Walkthrough & Architecture Overview" in result:
-                parts = result.split("## 📋 Walkthrough & Architecture Overview", 1)
-                result = parts[0] + "## 📋 Walkthrough & Architecture Overview" + fallback_diagram + parts[1]
-            else:
-                result = f"## 📋 Walkthrough & Architecture Overview\n{fallback_diagram}\n\n" + result
+        if not supplied_diagram:
+            notice = (
+                "No sequence diagram was supplied by the model. "
+                "The application data flow has not been verified."
+            )
+            if not result.startswith(notice):
+                result = notice + "\n\n" + result if result.strip() else notice
 
         return ensure_review_verdict(result)
 
