@@ -170,3 +170,31 @@ class DiffFormatBudgetTests(unittest.TestCase):
             excerpt = GitDiffParser.format_for_llm(self.parsed, max_chars=80)
         self.assertLessEqual(len(excerpt), 80)
         self.assertIn("Diff truncated", excerpt)
+
+
+class DiffNewlineTests(unittest.TestCase):
+    def test_unicode_separator_inside_patch_payload_is_not_a_new_line(self):
+        diff = ("--- a/example.txt\n+++ b/example.txt\n@@ -1 +1 @@\n"
+                "-old\u0085paragraph\n+new\u2028paragraph\u2029ending\n")
+        change = GitDiffParser.parse(diff).files[0]
+        self.assertEqual([line.content for line in change.hunks[0].lines],
+                         ["old\u0085paragraph", "new\u2028paragraph\u2029ending"])
+        self.assertEqual((change.additions, change.deletions), (1, 1))
+
+    def test_crlf_transport_removes_one_carriage_return_from_each_record(self):
+        patch = ("diff --git a/example.txt b/example.txt\n"
+                 "--- a/example.txt\n+++ b/example.txt\n@@ -1 +1 @@\n-old\r\n+new\n")
+        change = GitDiffParser.parse(patch.replace("\n", "\r\n")).files[0]
+        self.assertEqual((change.old_path, change.new_path), ("example.txt", "example.txt"))
+        self.assertEqual([line.content for line in change.hunks[0].lines], ["old\r", "new"])
+
+    def test_parse_diff_file_keeps_carriage_returns_in_lf_patch_content(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from diff_parser import parse_diff_file
+
+        with TemporaryDirectory() as directory:
+            path = Path(directory, "line-endings.patch")
+            path.write_bytes(b"--- a/file.txt\n+++ b/file.txt\n@@ -1 +1 @@\n-old\rline\r\n+new\r\n")
+            change = parse_diff_file(path).files[0]
+        self.assertEqual([line.content for line in change.hunks[0].lines], ["old\rline\r", "new\r"])

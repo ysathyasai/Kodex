@@ -338,7 +338,14 @@ class GitDiffParser:
         Returns:
             ParsedDiff: Structured collection of modified files and hunks.
         """
-        lines = diff_content.splitlines()
+        # Git records are LF-delimited; Unicode separators and carriage
+        # returns can be literal file content. A CR on the first patch header
+        # indicates CRLF transport, so remove only one CR per physical record.
+        lines = diff_content.split("\n")
+        first_header = next(
+            (line for line in lines if line.startswith(("diff --git ", "--- ", "@@ "))), ""
+        )
+        crlf_transport = first_header.endswith("\r")
         parsed = ParsedDiff()
 
         current_file: Optional[FileDiff] = None
@@ -349,6 +356,8 @@ class GitDiffParser:
         i = 0
         while i < len(lines):
             line = lines[i]
+            if crlf_transport:
+                line = line.removesuffix("\r")
 
             # Detect git diff file header: diff --git a/path b/path
             if line.startswith("diff --git "):
@@ -587,5 +596,5 @@ def parse_diff_file(file_path: str) -> ParsedDiff:
     Returns:
         ParsedDiff: Structured representation of the diff file.
     """
-    with open(file_path, "r", encoding="utf-8") as f:
+    with open(file_path, "r", encoding="utf-8", newline="") as f:
         return GitDiffParser.parse(f.read())
