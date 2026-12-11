@@ -162,7 +162,7 @@ class FileDiff:
     Attributes:
         old_path: Original file path (None if added).
         new_path: New file path (None if deleted).
-        status: 'modified', 'added', 'deleted', or 'renamed'.
+        status: 'modified', 'added', 'deleted', 'renamed', or 'copied'.
         hunks: List of parsed DiffHunk objects.
         additions: Total line insertions count.
         deletions: Total line deletions count.
@@ -367,6 +367,20 @@ class GitDiffParser:
                 )
                 i += 1
                 continue
+
+            # Git writes authoritative old/new paths for renames and copies
+            # before any hunk. Unlike the file header, these have no a/b prefix.
+            if current_file is not None and current_hunk is None and line.startswith(("rename ", "copy ")):
+                operation, _, metadata = line.partition(" ")
+                side, _, path = metadata.partition(" ")
+                if path and side in {"from", "to"}:
+                    current_file.status = "renamed" if operation == "rename" else "copied"
+                    if side == "from":
+                        current_file.old_path = cls._decode_git_path(path)
+                    else:
+                        current_file.new_path = cls._decode_git_path(path)
+                    i += 1
+                    continue
 
             # Detect file mode lines
             if line.startswith("new file mode"):
