@@ -240,3 +240,31 @@ class UnifiedFileBoundariesTests(unittest.TestCase):
         ).files
         self.assertEqual((change.old_path, change.new_path, len(change.hunks)), ("old.txt", "new.txt", 2))
         self.assertEqual((change.additions, change.deletions), (2, 2))
+
+
+class CohortClassificationTests(unittest.TestCase):
+    def test_unrelated_filename_fragments_do_not_promote_files_to_database(self):
+        from diff_parser import SemanticCohort as Cohort
+        cases={
+            "frontend/PrintableTable.tsx": Cohort.API_PRESENTATION,
+            "services/stable_preferences.py": Cohort.BUSINESS_LOGIC,
+            "graphql/checkout_schema.graphql": Cohort.API_PRESENTATION,
+            "docs/stable_format.md": Cohort.GENERAL,
+            "docs/updatesdb/notes.md": Cohort.GENERAL,
+        }
+        for path, expected in cases.items():
+            with self.subTest(path=path):
+                self.assertEqual(Cohort.classify(path), expected)
+
+    def test_database_cohort_covers_explicit_schema_and_migration_conventions(self):
+        from diff_parser import SemanticCohort as Cohort
+        for path in ("db/schema.py", "prisma/schema.prisma", "sql/tables.sql", "src/db_schema.py",
+                     r"src\migrations\001_init.py", "tools/alembic/env.py", "create_migration.py"):
+            with self.subTest(path=path):
+                self.assertEqual(Cohort.classify(path), Cohort.DATABASE_SCHEMA)
+
+    def test_database_named_tests_and_fixtures_stay_in_quality_gates(self):
+        from diff_parser import SemanticCohort as Cohort
+        for path in ("tests/test_db_schema.py", "tests/fixtures/seed.sql", "db/migration_test.py"):
+            with self.subTest(path=path):
+                self.assertEqual(Cohort.classify(path), Cohort.TESTS_FIXTURES)
