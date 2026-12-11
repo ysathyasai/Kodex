@@ -101,9 +101,14 @@ def webhook_pr() -> Response:
         JSON response containing the generated Kodex review, Mermaid sequence
         diagram, Mergeability Verdict, and recalled Hindsight context.
     """
-    data = request.get_json(force=True, silent=True) or {}
+    data = request.get_json(force=True, silent=True)
+    if not isinstance(data, dict):
+        return jsonify({
+            "status": "error",
+            "message": "Expected a JSON object in the request body."
+        }), 400
 
-    diff_text = data.get("diff", "")
+    diff_text = data.get("diff")
     pr_id = "PR-101"
     pr_title = "Enterprise Feature Enhancement"
     bank_id = data.get("bank_id", config.HINDSIGHT_BANK_ID)
@@ -114,16 +119,19 @@ def webhook_pr() -> Response:
         pr_obj = data["pull_request"]
         pr_id = f"PR-#{pr_obj.get('number', 101)}"
         pr_title = pr_obj.get("title", pr_title)
-        sender = pr_obj.get("user", {}).get("login", sender)
-        diff_text = data.get("diff") or pr_obj.get("diff", "")
+        author = pr_obj.get("user")
+        if isinstance(author, dict):
+            sender = author.get("login") or sender
+        if diff_text is None or diff_text == "":
+            diff_text = pr_obj.get("diff")
     else:
         pr_id = str(data.get("pr_id", data.get("number", pr_id)))
         pr_title = data.get("title", data.get("pr_title", pr_title))
 
-    if not diff_text:
+    if not isinstance(diff_text, str) or not diff_text.strip():
         return jsonify({
             "status": "error",
-            "message": "Missing 'diff' field in request body. Provide unified git diff content."
+            "message": "Provide non-empty unified git diff text in the 'diff' field."
         }), 400
 
     try:
