@@ -443,6 +443,45 @@ index e83cb11..4f8101a 100644
             }, 4500);
         }
 
+        function renderRetainedRules(list, countBadge, rawMemories) {
+            const memories = Array.isArray(rawMemories)
+                ? rawMemories.filter(m => typeof m?.text === 'string' && m.text.trim())
+                : [];
+            countBadge.textContent = memories.length + (memories.length === 1 ? ' rule' : ' rules');
+
+            if (!memories.length) {
+                const empty = document.createElement('div');
+                empty.className = 'text-xs text-slate-500 text-center py-6 font-mono';
+                empty.textContent = 'No rules retained yet. Use the feedback box to teach the agent!';
+                list.replaceChildren(empty);
+                return;
+            }
+
+            const cards = document.createDocumentFragment();
+            memories.forEach((rule, index) => {
+                const card = document.createElement('div');
+                card.className = 'bg-slate-950 border border-slate-800 border-l-4 border-l-emerald-500 rounded-lg p-3 text-xs font-mono shadow-sm';
+
+                const text = document.createElement('div');
+                text.className = 'text-slate-200 font-medium leading-snug whitespace-pre-wrap break-words';
+                text.textContent = '"' + rule.text + '"';
+
+                const footer = document.createElement('div');
+                footer.className = 'text-[11px] text-slate-500 mt-1.5 flex items-center justify-between gap-2';
+                const context = document.createElement('span');
+                context.className = 'min-w-0 break-words';
+                const contextText = typeof rule.context === 'string' && rule.context.trim() ? rule.context : 'PR correction';
+                context.textContent = 'Context: ' + contextText;
+                const number = document.createElement('span');
+                number.className = 'text-emerald-400 shrink-0';
+                number.textContent = '#' + (index + 1);
+                footer.append(context, number);
+                card.append(text, footer);
+                cards.append(card);
+            });
+            list.replaceChildren(cards);
+        }
+
         // Fetch Memories and Reflected Architecture from /api/memories
         async function fetchMemories() {
             try {
@@ -460,23 +499,7 @@ index e83cb11..4f8101a 100644
                 // 2. Retained rules
                 const list = document.getElementById('memoriesList');
                 const countBadge = document.getElementById('rulesCountBadge');
-                const memories = data.memories || [];
-                countBadge.innerText = `${memories.length} rule${memories.length === 1 ? '' : 's'}`;
-
-                if (memories.length === 0) {
-                    list.innerHTML = `<div class="text-xs text-slate-500 text-center py-6 font-mono">No rules retained yet. Use the feedback box to teach the agent!</div>`;
-                    return;
-                }
-
-                list.innerHTML = memories.map((m, idx) => `
-                    <div class="bg-slate-950 border border-slate-800 border-l-4 border-l-emerald-500 rounded-lg p-3 text-xs font-mono shadow-sm">
-                        <div class="text-slate-200 font-medium leading-snug">"${m.text}"</div>
-                        <div class="text-[11px] text-slate-500 mt-1.5 flex items-center justify-between">
-                            <span>Context: ${m.context || 'PR correction'}</span>
-                            <span class="text-emerald-400">#${idx + 1}</span>
-                        </div>
-                    </div>
-                `).join('');
+                renderRetainedRules(list, countBadge, data.memories);
 
             } catch (err) {
                 console.error("Failed to load memories:", err);
