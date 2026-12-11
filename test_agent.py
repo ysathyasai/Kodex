@@ -3,8 +3,19 @@ Unit and integration tests for Kodex Code Review Agent.
 Tests diff parsing, memory retention/recall, and webhook endpoints.
 """
 
+import os
+from uuid import uuid4
+
 import pytest
+
+if os.environ.get("KODEX_RUN_DISPOSABLE_INTEGRATION_TESTS") != "1":
+    pytest.skip(
+        "Legacy integration tests require explicit opt-in and disposable services.",
+        allow_module_level=True,
+    )
+
 from app import app
+from config import config
 from memory_client import memory_client
 from diff_parser import GitDiffParser
 
@@ -23,14 +34,14 @@ def client():
 
 
 @pytest.fixture(autouse=True)
-def clean_memory():
-    """
-    Autouse fixture that ensures an isolated, clean Hindsight memory bank
-    before and after each test execution to prevent test pollution.
-    """
-    memory_client.clear_bank("repo-standards")
-    yield
-    memory_client.clear_bank("repo-standards")
+def clean_memory(monkeypatch):
+    """Route each opted-in test to its own temporary memory bank."""
+    bank = f"kodex-test-{uuid4().hex}"
+    monkeypatch.setattr(config, "HINDSIGHT_BANK_ID", bank)
+    try:
+        yield bank
+    finally:
+        memory_client.clear_bank(bank)
 
 
 def test_git_diff_parser() -> None:
@@ -61,7 +72,7 @@ index 1234567..89abcdef 100644
     assert "hmac.compare_digest" in formatted
 
 
-def test_memory_retain_and_recall() -> None:
+def test_memory_retain_and_recall(clean_memory) -> None:
     """
     Tests the Hindsight Cloud memory client operations:
     1. Initial state verification (empty bank).
@@ -69,7 +80,7 @@ def test_memory_retain_and_recall() -> None:
     3. Recalling the convention via `client.recall(...)` with read-your-own-writes consistency.
     4. Synthesizing high-level architectural philosophy via `client.reflect(...)`.
     """
-    bank = "repo-standards"
+    bank = clean_memory
 
     # Initially empty
     initial_recall = memory_client.recall(bank_id=bank, query="coding conventions")
@@ -148,7 +159,7 @@ def test_webhook_pr_endpoint(client) -> None:
     assert "Walkthrough" in data["review_markdown"] or "Overview" in data["review_markdown"]
 
 
-def test_webhook_comment_endpoint(client) -> None:
+def test_webhook_comment_endpoint(client, clean_memory) -> None:
     """
     Tests the `/webhook/comment` endpoint simulating a developer PR reply.
     Verifies that the rule is extracted, committed to Hindsight Cloud memory,
@@ -157,7 +168,7 @@ def test_webhook_comment_endpoint(client) -> None:
     res = client.post("/webhook/comment", json={
         "comment": "Developer: We actually prefer dict.get() over try/except for dictionaries here.",
         "context": "PR feedback correction",
-        "bank_id": "repo-standards"
+        "bank_id": clean_memory
     })
     assert res.status_code == 200
     json_data = res.get_json()
