@@ -81,3 +81,24 @@ class ReviewDiagramTests(unittest.TestCase):
             with self.subTest(source=source):
                 result = sanitize_draft(source)
                 self.assertTrue(result.startswith("No sequence diagram was supplied"))
+
+
+class SimulationProvenanceTests(unittest.TestCase):
+    def test_both_scripted_review_variants_label_the_body_before_the_findings(self):
+        source = Path(__file__).resolve().parents[1] / "review_engine.py"
+        engine, = [node for node in ast.parse(source.read_text(encoding="utf-8")).body
+                   if isinstance(node, ast.ClassDef) and node.name == "CodeReviewEngine"]
+        method, = [node for node in engine.body
+                   if isinstance(node, ast.FunctionDef) and node.name == "_generate_simulated_enterprise_review"]
+        namespace = {"ParsedDiff": ParsedDiff, "List": List, "config": Mock(GROQ_MODEL="fixture-model")}
+        exec(compile(ast.Module(body=[method], type_ignores=[]), str(source), "exec"), namespace)
+        render = namespace[method.name]
+        for memories in ([], ["Prefer dict.get() for ordinary optional settings."]):
+            with self.subTest(memories=memories):
+                output = render(None, ParsedDiff(), memories, "Fixture style", "Fixture", "fixture-1")
+                self.assertTrue(output.startswith("> **Simulated review"))
+                self.assertIn("No model generated this review", output)
+                self.assertIn("not merge guidance", output)
+                self.assertLess(output.index("Simulated review"), output.index("Executive Summary"))
+                self.assertIn("Walkthrough & Architecture Overview", output)
+                self.assertNotIn("Powered by Groq", output)

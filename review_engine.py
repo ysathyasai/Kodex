@@ -367,6 +367,12 @@ Files Changed: {parsed_diff.summary}
         Returns:
             str: Fully formatted Kodex markdown review.
         """
+        simulation_notice = (
+            "> **Simulated review (demo or fallback).** No model generated this review. "
+            "The example verdict, diagrams, and line numbers are scripted, not merge guidance. "
+            "Have a human review the actual changes.\n\n"
+        )
+
         has_dict_get_memory = any("dict.get" in m.lower() for m in recalled_memories)
 
         cohort_groups = parsed_diff.get_cohort_breakdown()
@@ -381,7 +387,7 @@ Files Changed: {parsed_diff.summary}
         target_line = 18
 
         if has_dict_get_memory:
-            return f"""# 🐇 Kodex Enterprise Review - {pr_id}: {pr_title}
+            return simulation_notice + f"""# 🐇 Kodex Enterprise Review - {pr_id}: {pr_title}
 
 ## 📋 Walkthrough & Architecture Overview
 
@@ -432,10 +438,10 @@ sequenceDiagram
 - **Note**: Adheres directly to the team's architectural preference retained from prior review feedback in Hindsight memory. Clean, readable, and avoids unnecessary exception handling overhead on hot paths.
 
 ---
-*Kodex Enterprise Review Agent • Powered by Groq ({config.GROQ_MODEL}) & Hindsight Cloud*
+*Kodex scripted example • not a live model review*
 """
         else:
-            return f"""# 🐇 Kodex Enterprise Review - {pr_id}: {pr_title}
+            return simulation_notice + f"""# 🐇 Kodex Enterprise Review - {pr_id}: {pr_title}
 
 ## 📋 Walkthrough & Architecture Overview
 
@@ -491,7 +497,7 @@ except KeyError:
 ```
 
 ---
-*Kodex Enterprise Review Agent • Powered by Groq ({config.GROQ_MODEL}) & Hindsight Cloud*
+*Kodex scripted example • not a live model review*
 """
 
 
