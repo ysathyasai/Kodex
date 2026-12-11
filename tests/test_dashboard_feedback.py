@@ -60,3 +60,13 @@ class DashboardFeedbackTests(unittest.TestCase):
         self.assertIn("countBadge.textContent", block)
         self.assertIn("No rules retained yet.", block)
         self.assertIn("renderRetainedRules(list, countBadge, data.memories);", block)
+
+    def test_memory_refresh_rejects_an_out_of_order_response_after_json_parsing(self):
+        start = TEMPLATE.index("async function fetchMemories()")
+        end = TEMPLATE.index("function showReviewError", start)
+        block = TEMPLATE[start:end]
+        self.assertLess(block.index("const requestId = ++memoryRequestId"), block.index("await fetch("))
+        guard = block.index("if (requestId !== memoryRequestId) return;")
+        self.assertLess(block.index("await res.json()"), guard)
+        self.assertLess(guard, block.index("refBox.innerText ="))
+        self.assertLess(guard, block.index("renderRetainedRules("))

@@ -482,11 +482,16 @@ index e83cb11..4f8101a 100644
             list.replaceChildren(cards);
         }
 
+        let memoryRequestId = 0;
+
         // Fetch Memories and Reflected Architecture from /api/memories
         async function fetchMemories() {
+            const requestId = ++memoryRequestId;
             try {
                 const res = await fetch('/api/memories');
                 const data = await res.json();
+                // Startup and user actions can overlap; only the newest refresh may update the UI.
+                if (requestId !== memoryRequestId) return;
                 
                 // 1. Reflected style
                 const refBox = document.getElementById('reflectedStyleBox');
@@ -502,6 +507,7 @@ index e83cb11..4f8101a 100644
                 renderRetainedRules(list, countBadge, data.memories);
 
             } catch (err) {
+                if (requestId !== memoryRequestId) return;
                 console.error("Failed to load memories:", err);
             }
         }
